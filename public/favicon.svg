@@ -1,0 +1,42 @@
+<svg
+  class="navi-emblem"
+  width="48"
+  height="48"
+  viewBox="0 0 48 48"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <!-- Outer terminal frame with dark plum fill for crispness on light & dark browser tabs -->
+  <rect
+    x="3"
+    y="3"
+    width="42"
+    height="42"
+    rx="7"
+    fill="#16131f"
+    stroke="#6b5b8c"
+    stroke-width="1.25"
+  />
+  <!-- Overhead power lines (drawn behind pole) -->
+  <path
+    d="M4 17C9 20 12 18 15 15M33 15C36 18 39 20 44 17M4 25C10 28 14 25 18 22M30 22C34 25 38 28 44 25"
+    stroke="#b4a9c9"
+    stroke-width="1.15"
+    opacity="0.85"
+  />
+  <!-- Main utility pole & crossarms -->
+  <path
+    d="M24 8V43M13 15H35M16 22H32"
+    stroke="#c7a4ff"
+    stroke-width="1.8"
+    stroke-linecap="square"
+  />
+  <!-- Insulator pins -->
+  <path
+    d="M15 13V15M33 13V15M18 20V22M30 20V22"
+    stroke="#f4a7c1"
+    stroke-width="1.6"
+  />
+  <!-- Live transformer indicator -->
+  <circle class="emblem-node" cx="24" cy="29" r="2.3" fill="#8cf0df" />
+</svg>

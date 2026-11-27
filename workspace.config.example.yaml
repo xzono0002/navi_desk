@@ -1,0 +1,141 @@
+# Copy this file to workspace.config.yaml and customize for your environment.
+# Any ${ENV_VAR} placeholder is interpolated from your local .env file at startup.
+
+app:
+  title: "Navi Desk"
+  subtitle: "Local Developer Control Plane"
+
+# A. Launchpad link groups
+link_groups:
+  - name: "Local Development"
+    icon: "rocket"
+    links:
+      - name: "Frontend Dev Server"
+        url: "${DEV_APP_URL}"
+        description: "Local web frontend"
+        health_check: true
+      - name: "API Swagger Docs"
+        url: "${API_DOCS_URL}"
+        description: "Interactive OpenAPI documentation"
+        health_check: true
+  - name: "Environments & Tools"
+    icon: "globe"
+    links:
+      - name: "Staging Environment"
+        url: "${STAGING_URL}"
+        description: "Shared staging deployment"
+        health_check: true
+      - name: "GitLab"
+        url: "${GITLAB_BASE_URL}"
+        description: "Source control & merge requests"
+        health_check: false
+
+# B1. Docker Containers
+containers:
+  - id: "app-dev"
+    name: "my-app-dev"
+    label: "App Dev Container"
+    description: "Main development runtime container"
+  - id: "db-postgres"
+    name: "my-postgres"
+    label: "PostgreSQL Database"
+    description: "Local database instance"
+
+# B2. Long-running services executed inside Docker containers
+services:
+  - id: "backend-api"
+    name: "Backend API"
+    description: "Starts the backend API server with hot reload"
+    container: "my-app-dev"
+    workdir: "/workspace/api"
+    command: "dotnet watch run --urls http://0.0.0.0:5000"
+    port: 5000
+    log_file: "${WORKSPACE_DIR}/logs/backend-api.log"
+  - id: "frontend-web"
+    name: "Frontend Web"
+    description: "Starts the frontend dev server"
+    container: "my-app-dev"
+    workdir: "/workspace/web"
+    command: "npm run dev -- --host 0.0.0.0"
+    port: 5173
+    log_file: "${WORKSPACE_DIR}/logs/frontend-web.log"
+
+# C. Remote SSH Actions
+remote_actions:
+  - id: "check-remote-service"
+    name: "Check Remote Service Status"
+    description: "Queries service status on the remote server"
+    host: "${SSH_HOST}"
+    port: "${SSH_PORT}"
+    username: "${SSH_USER}"
+    auth: "prompt_password" # prompt_password | key | agent
+    command: "sc query MyServiceName"
+  - id: "start-remote-service"
+    name: "Start Remote Service"
+    description: "Starts the remote service"
+    host: "${SSH_HOST}"
+    port: "${SSH_PORT}"
+    username: "${SSH_USER}"
+    auth: "prompt_password"
+    command: "sc start MyServiceName"
+
+# D. Parameterized Script Runner (host or container)
+scripts:
+  - id: "db-migrate"
+    name: "Run Database Migrations"
+    description: "Runs database migrations inside the dev container"
+    target: "container" # host | container
+    container: "my-app-dev"
+    workdir: "/workspace/api"
+    command: "./scripts/migrate.sh --env \"$TARGET_ENV\" --batch \"$BATCH_SIZE\""
+    log_file: "${WORKSPACE_DIR}/logs/db-migrate.log"
+    inputs:
+      - name: "TARGET_ENV"
+        label: "Target Environment"
+        type: "text"
+        default: "development"
+        required: true
+      - name: "BATCH_SIZE"
+        label: "Batch Size"
+        type: "number"
+        default: "100"
+        required: false
+      - name: "DB_ADMIN_PASSWORD"
+        label: "Admin Password"
+        type: "password"
+        required: true
+        placeholder: "Passed via ephemeral env var only"
+  - id: "clean-workspace"
+    name: "Clean Local Artifacts"
+    description: "Runs a local maintenance script on the host"
+    target: "host"
+    workdir: "${WORKSPACE_DIR}"
+    command: "echo \"Cleaning workspace for profile: $PROFILE\""
+    inputs:
+      - name: "PROFILE"
+        label: "Cleanup Profile"
+        type: "text"
+        default: "standard"
+        required: true
+
+# E1. Log files to tail & watch
+logs:
+  - id: "app-log"
+    name: "Application Log"
+    path: "${WORKSPACE_DIR}/logs/app.log"
+    description: "Main application runtime log"
+
+# E2. Local Markdown READMEs
+readmes:
+  - id: "navi-desk"
+    name: "Navi Desk README"
+    path: "./README.md"
+    description: "Documentation for Navi Desk"
+
+# F. GitLab Dashboard Configuration
+gitlab:
+  projects:
+    - id: "group/project-one"
+      name: "Project One"
+    - id: "group/project-two"
+      name: "Project Two"

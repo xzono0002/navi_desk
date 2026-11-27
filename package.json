@@ -1,0 +1,37 @@
+{
+  "name": "navi_desk",
+  "version": "1.0.0",
+  "description": "Local-only, config-driven developer control plane (Navi Desk) built with Node.js, TypeScript, Hono, HTMX, Alpine.js, and SQLite.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.7",
+    "alpinejs": "^3.14.8",
+    "better-sqlite3": "^11.7.0",
+    "dotenv": "^16.4.7",
+    "gray-matter": "^4.0.3",
+    "hono": "^4.6.14",
+    "htmx-ext-sse": "^2.2.2",
+    "htmx.org": "^2.0.4",
+    "js-yaml": "^4.1.0",
+    "marked": "^15.0.6",
+    "sanitize-html": "^2.14.0",
+    "ssh2": "^1.16.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^20.17.12",
+    "@types/sanitize-html": "^2.13.0",
+    "@types/ssh2": "^1.15.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
