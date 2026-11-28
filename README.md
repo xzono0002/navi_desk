@@ -328,5 +328,11 @@ All personal data is stored locally under `./data/` (created automatically on fi
 ## Security Notes
 
 - Binds strictly to `127.0.0.1` by default (`HOST` / `PORT` in `.env`).
-- Never exposes `.env` secrets, GitLab tokens, or SSH passwords to browser JavaScript.
+- Never exposes `.env` secrets, Git provider tokens, or SSH passwords to browser JavaScript.
 - Optional SSH password caching stays strictly in server RAM with a 15-minute TTL and a one-click **Clear Cached Credentials** button.
+
+---
+
+## License
+
+Licensed under the [MIT License](./LICENSE).

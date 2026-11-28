@@ -2,6 +2,7 @@
   "name": "navi_desk",
   "version": "1.0.0",
   "description": "Local-only, config-driven developer control plane (Navi Desk) built with Node.js, TypeScript, Hono, HTMX, Alpine.js, and SQLite.",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "engines": {
