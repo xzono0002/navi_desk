@@ -1,6 +1,7 @@
 import {
   buildHeatmapWeeks,
   jsonFetch,
+  toLocalDateKey,
   type GitActivityEvent,
   type GitActivityHeatmap,
   type GitNotificationItem,
@@ -288,7 +289,7 @@ export const gitlabAdapter: GitProviderAdapter = {
     const countsByDay = new Map<string, number>();
 
     for (const ev of allEvents) {
-      const day = ev.created_at.slice(0, 10);
+      const day = toLocalDateKey(ev.created_at);
       const weight =
         ev.push_data?.commit_count && ev.push_data.commit_count > 0 ? ev.push_data.commit_count : 1;
       countsByDay.set(day, (countsByDay.get(day) ?? 0) + weight);

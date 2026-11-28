@@ -1,6 +1,7 @@
 import {
   buildHeatmapWeeks,
   jsonFetch,
+  toLocalDateKey,
   type GitActivityEvent,
   type GitActivityHeatmap,
   type GitNotificationItem,
@@ -259,7 +260,7 @@ export const bitbucketAdapter: GitProviderAdapter = {
               matchesUser(c.author?.user, user) ||
               (c.author?.raw || '').toLowerCase().includes(user.username.toLowerCase());
             if (!isMine) continue;
-            const day = c.date.slice(0, 10);
+            const day = toLocalDateKey(c.date);
             countsByDay.set(day, (countsByDay.get(day) ?? 0) + 1);
             events.push({
               id: c.hash,

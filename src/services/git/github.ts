@@ -1,6 +1,7 @@
 import {
   buildHeatmapWeeks,
   jsonFetch,
+  toLocalDateKey,
   type GitActivityEvent,
   type GitActivityHeatmap,
   type GitNotificationItem,
@@ -68,6 +69,29 @@ interface RawGitHubEvent {
   };
 }
 
+interface RawGitHubCommit {
+  sha: string;
+  commit?: {
+    message?: string;
+    author?: { date?: string; name?: string };
+    committer?: { date?: string };
+  };
+}
+
+interface RawGitHubGraphQLCalendar {
+  data?: {
+    viewer?: {
+      contributionsCollection?: {
+        contributionCalendar?: {
+          weeks?: Array<{
+            contributionDays?: Array<{ date: string; contributionCount: number }>;
+          }>;
+        };
+      };
+    };
+  };
+}
+
 const userCache = new Map<string, { user: GitUser; fetchedAt: number }>();
 
 function apiBase(provider: ResolvedGitProvider): string {
@@ -84,6 +108,66 @@ async function ghFetch<T>(provider: ResolvedGitProvider, apiPath: string): Promi
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
   });
+}
+
+async function fetchGraphQLContributionCounts(
+  provider: ResolvedGitProvider,
+  numWeeks: number,
+): Promise<Map<string, number> | null> {
+  try {
+    const to = new Date();
+    const from = new Date();
+    from.setDate(to.getDate() - numWeeks * 7);
+
+    const graphqlUrl = apiBase(provider).replace(/\/api\/v3$/, '/api') + '/graphql';
+    const query = `
+      query($from: DateTime!, $to: DateTime!) {
+        viewer {
+          contributionsCollection(from: $from, to: $to) {
+            contributionCalendar {
+              weeks {
+                contributionDays {
+                  date
+                  contributionCount
+                }
+              }
+            }
+          }
+        }
+      }
+    `;
+
+    const res = await jsonFetch<RawGitHubGraphQLCalendar>(
+      graphqlUrl,
+      {
+        Authorization: `Bearer ${provider.token}`,
+        'Content-Type': 'application/json',
+      },
+      10000,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          query,
+          variables: { from: from.toISOString(), to: to.toISOString() },
+        }),
+      },
+    );
+
+    const weeks = res.data?.viewer?.contributionsCollection?.contributionCalendar?.weeks;
+    if (!weeks) return null;
+
+    const counts = new Map<string, number>();
+    for (const w of weeks) {
+      for (const day of w.contributionDays || []) {
+        if (day.contributionCount > 0) {
+          counts.set(day.date, day.contributionCount);
+        }
+      }
+    }
+    return counts;
+  } catch {
+    return null;
+  }
 }
 
 async function getCurrentUser(provider: ResolvedGitProvider): Promise<GitUser> {
@@ -290,53 +374,136 @@ export const githubAdapter: GitProviderAdapter = {
   async fetchActivityHeatmap(provider, numWeeks = 20): Promise<GitActivityHeatmap> {
     const user = await getCurrentUser(provider);
     const encoded = encodeURIComponent(user.username);
-    const pages = await Promise.all([
-      ghFetch<RawGitHubEvent[]>(provider, `/users/${encoded}/events?per_page=100&page=1`),
-      ghFetch<RawGitHubEvent[]>(provider, `/users/${encoded}/events?per_page=100&page=2`).catch(
-        () => [] as RawGitHubEvent[],
-      ),
-      ghFetch<RawGitHubEvent[]>(provider, `/users/${encoded}/events?per_page=100&page=3`).catch(
-        () => [] as RawGitHubEvent[],
+
+    // Fetch GraphQL contribution calendar (accurate + real-time + includes private repos),
+    // REST user events, and recent commits from configured repos in parallel.
+    const [graphqlCounts, eventsPages, repoCommits] = await Promise.all([
+      fetchGraphQLContributionCounts(provider, numWeeks),
+      Promise.all([
+        ghFetch<RawGitHubEvent[]>(provider, `/users/${encoded}/events?per_page=100&page=1`).catch(
+          () => [] as RawGitHubEvent[],
+        ),
+        ghFetch<RawGitHubEvent[]>(provider, `/users/${encoded}/events?per_page=100&page=2`).catch(
+          () => [] as RawGitHubEvent[],
+        ),
+      ]),
+      Promise.all(
+        provider.projects.map(async (proj) => {
+          try {
+            const commits = await ghFetch<RawGitHubCommit[]>(
+              provider,
+              `/repos/${proj.id}/commits?author=${encoded}&per_page=15`,
+            );
+            return commits.map((c) => ({ proj, commit: c }));
+          } catch {
+            return [];
+          }
+        }),
       ),
     ]);
 
-    const allEvents = pages.flat();
-    const countsByDay = new Map<string, number>();
+    const allEvents = eventsPages.flat();
+    const flatCommits = repoCommits.flat();
 
-    for (const ev of allEvents) {
-      const day = ev.created_at.slice(0, 10);
-      const weight = ev.type === 'PushEvent' && ev.payload?.size ? Math.min(ev.payload.size, 10) : 1;
-      countsByDay.set(day, (countsByDay.get(day) ?? 0) + weight);
+    // Prefer GraphQL contribution calendar; fall back to merging REST events + repo commits
+    const countsByDay = graphqlCounts ?? new Map<string, number>();
+    if (!graphqlCounts) {
+      for (const ev of allEvents) {
+        const day = toLocalDateKey(ev.created_at);
+        const weight = ev.type === 'PushEvent' && ev.payload?.size ? Math.min(ev.payload.size, 10) : 1;
+        countsByDay.set(day, (countsByDay.get(day) ?? 0) + weight);
+      }
+      // Also count recent repo commits if REST events missed private/recent pushes
+      const commitDays = new Map<string, number>();
+      for (const { commit } of flatCommits) {
+        const dt = commit.commit?.author?.date || commit.commit?.committer?.date;
+        if (!dt) continue;
+        const day = toLocalDateKey(dt);
+        commitDays.set(day, (commitDays.get(day) ?? 0) + 1);
+      }
+      for (const [day, cnt] of commitDays.entries()) {
+        if ((countsByDay.get(day) ?? 0) < cnt) {
+          countsByDay.set(day, cnt);
+        }
+      }
+    } else {
+      // Even with GraphQL, ensure today's commits from configured repos are reflected immediately
+      const todayKey = toLocalDateKey(new Date());
+      let todayRepoCommits = 0;
+      for (const { commit } of flatCommits) {
+        const dt = commit.commit?.author?.date || commit.commit?.committer?.date;
+        if (dt && toLocalDateKey(dt) === todayKey) {
+          todayRepoCommits++;
+        }
+      }
+      if (todayRepoCommits > (countsByDay.get(todayKey) ?? 0)) {
+        countsByDay.set(todayKey, todayRepoCommits);
+      }
     }
 
     const { weeks, totalContributions } = buildHeatmapWeeks(countsByDay, numWeeks);
-    const recentEvents: GitActivityEvent[] = allEvents.slice(0, 30).map((ev) => {
+
+    // Build Recent Activity Feed combining REST events + recent commits (deduplicated)
+    const feedItems: GitActivityEvent[] = [];
+    const seenKeys = new Set<string>();
+
+    for (const { proj, commit } of flatCommits) {
+      const createdAt = commit.commit?.author?.date || commit.commit?.committer?.date;
+      if (!createdAt) continue;
+      const subject = (commit.commit?.message || '').split('\n')[0] || commit.sha.slice(0, 7);
+      const dedupeKey = `commit:${proj.name}:${subject}:${createdAt.slice(0, 16)}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+      feedItems.push({
+        id: commit.sha,
+        action: 'commit',
+        detail: `${proj.name}: ${subject}`,
+        createdAt,
+        providerName: provider.name,
+      });
+    }
+
+    for (const ev of allEvents) {
       const repo = ev.repo?.name || '';
-      let detail = repo;
       if (ev.type === 'PushEvent') {
         const msg = ev.payload?.commits?.[0]?.message?.split('\n')[0] || '';
         const ref = (ev.payload?.ref || '').replace('refs/heads/', '');
-        detail = `${repo} (${ref}): ${msg || `${ev.payload?.size ?? 1} commit(s)`}`;
-      } else if (ev.payload?.pull_request?.title) {
-        detail = `${repo} — ${ev.payload.pull_request.title}`;
-      } else if (ev.payload?.issue?.title) {
-        detail = `${repo} — ${ev.payload.issue.title}`;
+        // Skip duplicate push if we already listed its commit from configured repos
+        if (msg && feedItems.some((f) => f.action === 'commit' && f.detail.endsWith(`: ${msg}`))) {
+          continue;
+        }
+        feedItems.push({
+          id: ev.id,
+          action: 'Push',
+          detail: `${repo}${ref ? ` (${ref})` : ''}: ${msg || `${ev.payload?.size ?? 1} commit(s)`}`,
+          createdAt: ev.created_at,
+          providerName: provider.name,
+        });
+      } else {
+        let detail = repo;
+        if (ev.payload?.pull_request?.title) {
+          detail = `${repo} — ${ev.payload.pull_request.title}`;
+        } else if (ev.payload?.issue?.title) {
+          detail = `${repo} — ${ev.payload.issue.title}`;
+        }
+        feedItems.push({
+          id: ev.id,
+          action: ev.type.replace(/Event$/, ''),
+          detail,
+          createdAt: ev.created_at,
+          providerName: provider.name,
+        });
       }
-      return {
-        id: ev.id,
-        action: ev.type.replace(/Event$/, ''),
-        detail,
-        createdAt: ev.created_at,
-        providerName: provider.name,
-      };
-    });
+    }
+
+    feedItems.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
     return {
       user,
       providerName: provider.name,
       weeks,
       totalContributions,
-      recentEvents,
+      recentEvents: feedItems.slice(0, 30),
     };
   },
 };

@@ -1,6 +1,7 @@
 import {
   buildHeatmapWeeks,
   jsonFetch,
+  toLocalDateKey,
   type GitActivityEvent,
   type GitActivityHeatmap,
   type GitNotificationItem,
@@ -259,7 +260,7 @@ export const giteaAdapter: GitProviderAdapter = {
 
     const countsByDay = new Map<string, number>();
     for (const item of heatItems) {
-      const day = new Date(item.timestamp * 1000).toISOString().slice(0, 10);
+      const day = toLocalDateKey(new Date(item.timestamp * 1000));
       countsByDay.set(day, (countsByDay.get(day) ?? 0) + item.contributions);
     }
 

@@ -101,14 +101,31 @@ export interface GitProviderAdapter {
   fetchActivityHeatmap(provider: ResolvedGitProvider, numWeeks?: number): Promise<GitActivityHeatmap>;
 }
 
+export function toLocalDateKey(input: string | Date): string {
+  const d = typeof input === 'string' ? new Date(input) : input;
+  if (Number.isNaN(d.getTime())) {
+    return typeof input === 'string' ? input.slice(0, 10) : '';
+  }
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export function buildHeatmapWeeks(countsByDay: Map<string, number>, numWeeks = 20): {
   weeks: GitHeatmapDay[][];
   totalContributions: number;
 } {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const start = new Date(today);
-  start.setDate(today.getDate() - (numWeeks * 7 - 1) - today.getDay());
+  const todayKey = toLocalDateKey(today);
+
+  // Align the final column to the current week (Sun..Sat) so today is ALWAYS included
+  const currentWeekSunday = new Date(today);
+  currentWeekSunday.setDate(today.getDate() - today.getDay());
+
+  const start = new Date(currentWeekSunday);
+  start.setDate(currentWeekSunday.getDate() - (numWeeks - 1) * 7);
 
   const weeks: GitHeatmapDay[][] = [];
   let totalContributions = 0;
@@ -117,8 +134,9 @@ export function buildHeatmapWeeks(countsByDay: Map<string, number>, numWeeks = 2
   for (let w = 0; w < numWeeks; w++) {
     const week: GitHeatmapDay[] = [];
     for (let d = 0; d < 7; d++) {
-      const iso = cursor.toISOString().slice(0, 10);
-      const count = countsByDay.get(iso) ?? 0;
+      const iso = toLocalDateKey(cursor);
+      const isFuture = iso > todayKey;
+      const count = isFuture ? 0 : (countsByDay.get(iso) ?? 0);
       totalContributions += count;
       const level: 0 | 1 | 2 | 3 | 4 =
         count === 0 ? 0 : count <= 2 ? 1 : count <= 5 ? 2 : count <= 9 ? 3 : 4;
@@ -135,14 +153,18 @@ export async function jsonFetch<T>(
   url: string,
   headers: Record<string, string>,
   timeoutMs = 10000,
+  init?: { method?: string; body?: string },
 ): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, {
+      method: init?.method ?? 'GET',
+      body: init?.body,
       headers: {
         Accept: 'application/json',
         'User-Agent': 'navi-desk',
+        'Cache-Control': 'no-cache',
         ...headers,
       },
       signal: controller.signal,
