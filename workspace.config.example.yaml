@@ -132,10 +132,43 @@ readmes:
     path: "./README.md"
     description: "Documentation for Navi Desk"
 
-# F. GitLab Dashboard Configuration
-gitlab:
-  projects:
-    - id: "group/project-one"
-      name: "Project One"
-    - id: "group/project-two"
-      name: "Project Two"
+# F. Multi-Provider Git Dashboard (supports unlimited entries across gitlab, github, bitbucket, gitea, forgejo)
+git:
+  providers:
+    - id: "work-gitlab"
+      type: "gitlab" # gitlab | github | bitbucket | gitea | forgejo
+      name: "Work GitLab"
+      base_url: "${GITLAB_BASE_URL}"
+      token_env: "GITLAB_TOKEN" # Name of the env var in .env (never put raw tokens here!)
+      username: "${GITLAB_USERNAME}"
+      projects:
+        - id: "group/project-one"
+          name: "Project One"
+        - id: "group/project-two"
+          name: "Project Two"
+    # Example additional providers (uncomment & add matching tokens in .env):
+    # - id: "personal-github"
+    #   type: "github"
+    #   name: "Personal GitHub"
+    #   token_env: "GITHUB_TOKEN"
+    #   username: "${GITHUB_USERNAME}"
+    #   projects:
+    #     - id: "owner/repo-name"
+    #       name: "My OSS Repo"
+    # - id: "client-bitbucket"
+    #   type: "bitbucket"
+    #   name: "Client Bitbucket"
+    #   token_env: "BITBUCKET_TOKEN"
+    #   username: "${BITBUCKET_USERNAME}"
+    #   projects:
+    #     - id: "workspace/repo-slug"
+    #       name: "Client App"
+    # - id: "oss-forgejo"
+    #   type: "forgejo"
+    #   name: "Codeberg"
+    #   base_url: "${GITEA_BASE_URL}"
+    #   token_env: "GITEA_TOKEN"
+    #   username: "${GITEA_USERNAME}"
+    #   projects:
+    #     - id: "owner/project"
+    #       name: "Forgejo Project"

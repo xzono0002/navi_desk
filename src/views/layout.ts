@@ -10,7 +10,7 @@ export type NavSection =
   | 'ssh'
   | 'logs'
   | 'readmes'
-  | 'gitlab'
+  | 'git'
   | 'todos'
   | 'notes'
   | 'calendar';
@@ -53,7 +53,7 @@ export function renderLayout(opts: LayoutOptions): string {
     { id: 'ssh', label: 'Remote SSH', href: '/ssh', icon: icon('ssh') },
     { id: 'logs', label: 'Logs', href: '/logs', icon: icon('logs') },
     { id: 'readmes', label: 'READMEs', href: '/readmes', icon: icon('readmes') },
-    { id: 'gitlab', label: 'GitLab', href: '/gitlab', icon: icon('gitlab') },
+    { id: 'git', label: 'Git Activity', href: '/git', icon: icon('gitlab') },
   ];
 
   const personalNav: NavItem[] = [

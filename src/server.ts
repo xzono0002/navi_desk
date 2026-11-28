@@ -50,13 +50,14 @@ import {
   subscribeSshSession,
 } from './runners/ssh.js';
 import {
-  fetchActivityHeatmap,
-  fetchAssignedToMe,
-  fetchGitLabTodos,
-  fetchProjectIssues,
-  fetchProjectMergeRequests,
-  isGitLabConfigured,
-} from './services/gitlab.js';
+  fetchAggregatedActivity,
+  fetchAggregatedAssigned,
+  fetchAggregatedNotifications,
+  fetchAggregatedPullRequests,
+  fetchAggregatedWorkItems,
+  getResolvedGitProviders,
+  getTargetProviders,
+} from './services/git/index.js';
 import {
   createNote,
   deleteNote,
@@ -74,15 +75,15 @@ import {
   renderServiceCard,
 } from './views/partials/containers.js';
 import {
-  renderGitLabActivityView,
-  renderGitLabAssignedView,
-  renderGitLabIssuesList,
-  renderGitLabMergeRequestsList,
-  renderGitLabPage,
-  renderGitLabTodosList,
-  renderGitLabUnconfigured,
-  type GitLabTab,
-} from './views/partials/gitlab.js';
+  renderGitActivityView,
+  renderGitAssignedView,
+  renderGitNotificationsList,
+  renderGitPage,
+  renderGitPullRequestsList,
+  renderGitUnconfigured,
+  renderGitWorkItemsList,
+  type GitDashboardTab,
+} from './views/partials/git.js';
 import {
   renderHealthBadge,
   renderLaunchpadView,
@@ -728,56 +729,78 @@ app.get('/readmes', (c) => {
 });
 
 // ============================================================================
-// F. GitLab Dashboard
+// F. Multi-Provider Git Dashboard (GitLab, GitHub, Bitbucket, Gitea, Forgejo)
 // ============================================================================
 
 app.get('/gitlab', (c) => {
+  const tabRaw = c.req.query('tab');
+  const mappedTab = tabRaw === 'mrs' ? 'prs' : tabRaw === 'todos' ? 'notifications' : tabRaw;
+  const qs = mappedTab ? `?tab=${encodeURIComponent(mappedTab)}` : '';
+  return c.redirect(`/git${qs}`, 302);
+});
+
+app.get('/git', (c) => {
   const tabRaw = c.req.query('tab') || 'issues';
-  const validTabs: GitLabTab[] = ['issues', 'assigned', 'mrs', 'todos', 'activity'];
-  const activeTab: GitLabTab = validTabs.includes(tabRaw as GitLabTab) ? (tabRaw as GitLabTab) : 'issues';
+  const normalizedTab = tabRaw === 'mrs' ? 'prs' : tabRaw === 'todos' ? 'notifications' : tabRaw;
+  const validTabs: GitDashboardTab[] = ['issues', 'assigned', 'prs', 'notifications', 'activity'];
+  const activeTab: GitDashboardTab = validTabs.includes(normalizedTab as GitDashboardTab)
+    ? (normalizedTab as GitDashboardTab)
+    : 'issues';
+
+  const providers = getResolvedGitProviders();
+  const configured = providers.filter((p) => p.configured);
+  const defaultProvider = configured.length === 1 ? configured[0]!.id : 'all';
+  const selectedProvider = c.req.query('provider') || defaultProvider;
 
   return c.html(
     renderLayout({
-      title: 'GitLab Dashboard',
-      subtitle: 'Track project issues, assigned work, merge requests, to-dos, and contribution activity.',
-      activeNav: 'gitlab',
-      content: renderGitLabPage(activeTab, isGitLabConfigured()),
+      title: 'Git Activity',
+      subtitle: 'Track work items, assigned tasks, PRs/MRs, notifications, and contribution heatmaps across all configured Git providers.',
+      activeNav: 'git',
+      content: renderGitPage({ providers, selectedProvider, activeTab }),
     }),
   );
 });
 
-app.get('/api/gitlab/tab/:tab', async (c) => {
-  if (!isGitLabConfigured()) {
-    return c.html(renderGitLabUnconfigured());
+app.get('/api/git/tab/:tab', async (c) => {
+  const providers = getResolvedGitProviders();
+  const providerParam = c.req.query('provider') || 'all';
+  const targets = getTargetProviders(providerParam);
+
+  if (targets.length === 0) {
+    return c.html(renderGitUnconfigured(providers));
   }
 
-  const tab = c.req.param('tab') as GitLabTab;
+  const showProviderBadge = targets.length > 1;
+  const tabRaw = c.req.param('tab');
+  const tab = (tabRaw === 'mrs' ? 'prs' : tabRaw === 'todos' ? 'notifications' : tabRaw) as GitDashboardTab;
+
   try {
     if (tab === 'issues') {
-      const { items, errors } = await fetchProjectIssues();
-      return c.html(renderGitLabIssuesList(items, errors));
+      const { items, errors } = await fetchAggregatedWorkItems(providerParam);
+      return c.html(renderGitWorkItemsList(items, errors, showProviderBadge));
     }
     if (tab === 'assigned') {
-      const assigned = await fetchAssignedToMe();
-      return c.html(renderGitLabAssignedView(assigned));
+      const assigned = await fetchAggregatedAssigned(providerParam);
+      return c.html(renderGitAssignedView(assigned, showProviderBadge));
     }
-    if (tab === 'mrs') {
-      const { items, errors } = await fetchProjectMergeRequests();
-      return c.html(renderGitLabMergeRequestsList(items, errors));
+    if (tab === 'prs') {
+      const { items, errors } = await fetchAggregatedPullRequests(providerParam);
+      return c.html(renderGitPullRequestsList(items, errors, showProviderBadge));
     }
-    if (tab === 'todos') {
-      const todos = await fetchGitLabTodos();
-      return c.html(renderGitLabTodosList(todos));
+    if (tab === 'notifications') {
+      const { items, errors } = await fetchAggregatedNotifications(providerParam);
+      return c.html(renderGitNotificationsList(items, errors, showProviderBadge));
     }
     if (tab === 'activity') {
-      const activity = await fetchActivityHeatmap(20);
-      return c.html(renderGitLabActivityView(activity));
+      const { heatmap, errors } = await fetchAggregatedActivity(providerParam, 20);
+      return c.html(renderGitActivityView(heatmap, errors, showProviderBadge));
     }
-    return c.html(`<div class="alert alert-warning">Unknown GitLab tab.</div>`, 400);
+    return c.html(`<div class="alert alert-warning">Unknown Git tab.</div>`, 400);
   } catch (err) {
     return c.html(
       `<div class="alert alert-danger">
-        <strong>GitLab request failed:</strong> ${escapeHtml(err instanceof Error ? err.message : String(err))}
+        <strong>Git provider request failed:</strong> ${escapeHtml(err instanceof Error ? err.message : String(err))}
       </div>`,
     );
   }
@@ -832,7 +855,7 @@ app.post('/api/todos', async (c) => {
   return c.html(renderTodoList(todos, filter) + renderSidebarTodoCountOob(countOpenTodos()));
 });
 
-app.post('/api/todos/from-gitlab', async (c) => {
+const handleAddTodoFromGit = async (c: Context) => {
   const body = await c.req.parseBody();
   const title = String(body.title ?? '').trim();
   const gitlabUrl = String(body.gitlab_url ?? '').trim() || null;
@@ -850,7 +873,10 @@ app.post('/api/todos/from-gitlab', async (c) => {
     `<span class="badge badge-success">&#10003; Added to To-Do</span>` +
       renderSidebarTodoCountOob(countOpenTodos()),
   );
-});
+};
+
+app.post('/api/todos/from-git', handleAddTodoFromGit);
+app.post('/api/todos/from-gitlab', handleAddTodoFromGit);
 
 app.post('/api/todos/:id/toggle', (c) => {
   const id = Number.parseInt(c.req.param('id'), 10);

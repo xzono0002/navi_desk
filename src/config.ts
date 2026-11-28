@@ -91,9 +91,22 @@ const ReadmeConfigSchema = z.object({
   description: z.string().optional().default(''),
 });
 
-const GitLabProjectConfigSchema = z.object({
+const GitProjectConfigSchema = z.object({
   id: z.union([z.string().min(1), z.number()]).transform((v) => String(v)),
   name: z.string().min(1),
+});
+
+const GitProviderTypeSchema = z.enum(['gitlab', 'github', 'bitbucket', 'gitea', 'forgejo']);
+
+const GitProviderConfigSchema = z.object({
+  id: z.string().min(1),
+  type: GitProviderTypeSchema,
+  name: z.string().min(1),
+  base_url: z.string().optional().default(''),
+  token_env: z.string().optional(),
+  username: z.string().optional().default(''),
+  username_env: z.string().optional(),
+  projects: z.array(GitProjectConfigSchema).optional().default([]),
 });
 
 const WorkspaceConfigSchema = z.object({
@@ -111,9 +124,15 @@ const WorkspaceConfigSchema = z.object({
   scripts: z.array(ScriptConfigSchema).optional().default([]),
   logs: z.array(LogConfigSchema).optional().default([]),
   readmes: z.array(ReadmeConfigSchema).optional().default([]),
+  git: z
+    .object({
+      providers: z.array(GitProviderConfigSchema).optional().default([]),
+    })
+    .optional()
+    .default({ providers: [] }),
   gitlab: z
     .object({
-      projects: z.array(GitLabProjectConfigSchema).optional().default([]),
+      projects: z.array(GitProjectConfigSchema).optional().default([]),
     })
     .optional()
     .default({ projects: [] }),
@@ -128,7 +147,10 @@ export type ScriptInputConfig = z.infer<typeof ScriptInputConfigSchema>;
 export type ScriptConfig = z.infer<typeof ScriptConfigSchema>;
 export type LogConfig = z.infer<typeof LogConfigSchema>;
 export type ReadmeConfig = z.infer<typeof ReadmeConfigSchema>;
-export type GitLabProjectConfig = z.infer<typeof GitLabProjectConfigSchema>;
+export type GitProjectConfig = z.infer<typeof GitProjectConfigSchema>;
+export type GitProviderType = z.infer<typeof GitProviderTypeSchema>;
+export type GitProviderConfig = z.infer<typeof GitProviderConfigSchema>;
+export type GitLabProjectConfig = GitProjectConfig;
 export type WorkspaceConfig = z.infer<typeof WorkspaceConfigSchema>;
 
 export interface LoadedConfigState {

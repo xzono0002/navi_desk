@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import Database from 'better-sqlite3';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
 export type TodoPriority = 'low' | 'medium' | 'high';
 
@@ -62,20 +62,20 @@ export const DATA_DIR = path.resolve(process.cwd(), 'data');
 export const NOTES_DIR = path.join(DATA_DIR, 'notes');
 export const DB_PATH = path.join(DATA_DIR, 'workspace.db');
 
-let dbInstance: Database.Database | null = null;
+let dbInstance: DatabaseSync | null = null;
 
 export function ensureDataDirs(): void {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.mkdirSync(NOTES_DIR, { recursive: true });
 }
 
-export function initDb(dbPath: string = DB_PATH): Database.Database {
+export function initDb(dbPath: string = DB_PATH): DatabaseSync {
   if (dbInstance) return dbInstance;
 
   ensureDataDirs();
-  const db = new Database(dbPath);
-  db.pragma('journal_mode = WAL');
-  db.pragma('foreign_keys = ON');
+  const db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA foreign_keys = ON;');
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS tbl_todos (
@@ -107,7 +107,7 @@ export function initDb(dbPath: string = DB_PATH): Database.Database {
   return db;
 }
 
-export function getDb(): Database.Database {
+export function getDb(): DatabaseSync {
   return dbInstance ?? initDb();
 }
 
@@ -122,7 +122,7 @@ export function listTodos(filter?: {
 }): TodoItem[] {
   const db = getDb();
   const clauses: string[] = [];
-  const params: unknown[] = [];
+  const params: SQLInputValue[] = [];
 
   if (filter?.status === 'open') {
     clauses.push('is_done = 0');
@@ -152,20 +152,20 @@ export function listTodos(filter?: {
       due_date ASC,
       id DESC
   `;
-  return db.prepare(sql).all(...params) as TodoItem[];
+  return db.prepare(sql).all(...params) as unknown as TodoItem[];
 }
 
 export function getTodoById(id: number): TodoItem | undefined {
   const db = getDb();
   return db
     .prepare('SELECT id, title, is_done, priority, due_date, gitlab_url, created_at FROM tbl_todos WHERE id = ?')
-    .get(id) as TodoItem | undefined;
+    .get(id) as unknown as TodoItem | undefined;
 }
 
 export function countOpenTodos(): number {
   const db = getDb();
-  const row = db.prepare('SELECT COUNT(*) as cnt FROM tbl_todos WHERE is_done = 0').get() as { cnt: number };
-  return row?.cnt ?? 0;
+  const row = db.prepare('SELECT COUNT(*) as cnt FROM tbl_todos WHERE is_done = 0').get() as unknown as { cnt: number } | undefined;
+  return Number(row?.cnt ?? 0);
 }
 
 export function createTodo(input: CreateTodoInput): TodoItem {
@@ -215,7 +215,7 @@ export function updateTodo(id: number, input: UpdateTodoInput): TodoItem | undef
 
 export function deleteTodo(id: number): boolean {
   const info = getDb().prepare('DELETE FROM tbl_todos WHERE id = ?').run(id);
-  return info.changes > 0;
+  return Number(info.changes) > 0;
 }
 
 // ============================================================================
@@ -225,7 +225,7 @@ export function deleteTodo(id: number): boolean {
 export function listCalendarEvents(range?: { start?: string; end?: string }): CalendarEvent[] {
   const db = getDb();
   const clauses: string[] = [];
-  const params: unknown[] = [];
+  const params: SQLInputValue[] = [];
 
   if (range?.start) {
     clauses.push('(start_at >= ? OR (end_at IS NOT NULL AND end_at >= ?))');
@@ -244,7 +244,7 @@ export function listCalendarEvents(range?: { start?: string; end?: string }): Ca
        ${where}
        ORDER BY start_at ASC, id ASC`,
     )
-    .all(...params) as CalendarEvent[];
+    .all(...params) as unknown as CalendarEvent[];
 }
 
 export function listUpcomingEvents(fromIso: string, limit = 15): CalendarEvent[] {
@@ -257,7 +257,7 @@ export function listUpcomingEvents(fromIso: string, limit = 15): CalendarEvent[]
        ORDER BY start_at ASC, id ASC
        LIMIT ?`,
     )
-    .all(fromIso, fromIso, limit) as CalendarEvent[];
+    .all(fromIso, fromIso, limit) as unknown as CalendarEvent[];
 }
 
 export function getCalendarEventById(id: number): CalendarEvent | undefined {
@@ -265,7 +265,7 @@ export function getCalendarEventById(id: number): CalendarEvent | undefined {
     .prepare(
       'SELECT id, title, start_at, end_at, all_day, description, color, created_at FROM tbl_calendar_events WHERE id = ?',
     )
-    .get(id) as CalendarEvent | undefined;
+    .get(id) as unknown as CalendarEvent | undefined;
 }
 
 export function createCalendarEvent(input: CreateCalendarEventInput): CalendarEvent {
@@ -311,5 +311,5 @@ export function updateCalendarEvent(id: number, input: UpdateCalendarEventInput)
 
 export function deleteCalendarEvent(id: number): boolean {
   const info = getDb().prepare('DELETE FROM tbl_calendar_events WHERE id = ?').run(id);
-  return info.changes > 0;
+  return Number(info.changes) > 0;
 }

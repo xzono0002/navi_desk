@@ -18,6 +18,15 @@ function renderPriorityBadge(priority: TodoItem['priority']): string {
   return `<span class="badge badge-neutral">low</span>`;
 }
 
+function detectGitLabel(url: string): string {
+  const lower = url.toLowerCase();
+  if (lower.includes('github.com') || lower.includes('github.')) return 'GitHub';
+  if (lower.includes('gitlab.com') || lower.includes('gitlab.') || lower.includes('/-/')) return 'GitLab';
+  if (lower.includes('bitbucket.org') || lower.includes('bitbucket.')) return 'Bitbucket';
+  if (lower.includes('codeberg.org')) return 'Codeberg';
+  return 'Git';
+}
+
 export function renderTodoList(todos: TodoItem[], filter: TodoFilterState): string {
   if (todos.length === 0) {
     return `<div class="empty-state">
@@ -37,7 +46,7 @@ export function renderTodoList(todos: TodoItem[], filter: TodoFilterState): stri
         : '';
 
       const gitlabLink = t.gitlab_url
-        ? `<a href="${escapeHtml(safeUrl(t.gitlab_url))}" target="_blank" rel="noopener noreferrer" class="badge badge-info" title="Open in GitLab">${icon('gitlab', 12)} GitLab ${icon('external', 11)}</a>`
+        ? `<a href="${escapeHtml(safeUrl(t.gitlab_url))}" target="_blank" rel="noopener noreferrer" class="badge badge-info" title="Open linked Git issue/PR">${icon('gitlab', 12)} ${escapeHtml(detectGitLabel(t.gitlab_url))} ${icon('external', 11)}</a>`
         : '';
 
       const itemPayload = JSON.stringify({
@@ -126,7 +135,7 @@ export function renderTodosPage(todos: TodoItem[], filter: TodoFilterState): str
             <input type="date" name="due_date" class="input full-width" title="Due date" />
           </div>
           <div style="flex: 1.5; min-width: 180px;">
-            <input type="url" name="gitlab_url" class="input full-width" placeholder="Optional GitLab URL" />
+            <input type="url" name="gitlab_url" class="input full-width" placeholder="Optional Git Issue / PR URL" />
           </div>
           <div style="flex: 0 0 auto;">
             <button type="submit" class="btn btn-primary">+ Add To-Do</button>
@@ -207,7 +216,7 @@ export function renderTodosPage(todos: TodoItem[], filter: TodoFilterState): str
             </div>
           </div>
           <div class="form-group">
-            <label class="form-label">GitLab URL</label>
+            <label class="form-label">Git Issue / PR URL</label>
             <input type="url" name="gitlab_url" class="input" x-model="editItem.gitlab_url" placeholder="https://..." />
           </div>
           <div class="flex items-center justify-between mt-md">
