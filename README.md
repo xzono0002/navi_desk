@@ -2,6 +2,8 @@
 
 A lightweight, local-only, 100% config-driven **developer control plane** built with **Node.js + TypeScript + Hono + HTMX + Alpine.js + SQLite** — zero frontend build pipelines.
 
+![Navi Desk Preview](./assets/branding/NaviDesk.png)
+
 ## Features
 
 - **Launchpad:** Categorized link cards loaded from `workspace.config.yaml` with SVG group/item icons, live search, and asynchronous reachability health checks (supports self-signed internal TLS certs and IPv4/IPv6 `*.localhost` fallback).

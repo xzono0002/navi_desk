@@ -715,6 +715,37 @@ app.get('/api/logs/:id/stream', (c) => {
   });
 });
 
+const IMAGE_MIME_BY_EXT: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.avif': 'image/avif',
+};
+
+app.get('/api/readmes/:id/asset', (c) => {
+  const readme = getConfig().readmes.find((r) => r.id === c.req.param('id'));
+  if (!readme) return c.text('README not configured', 404);
+
+  const relPath = (c.req.query('path') || '').trim();
+  if (!relPath) return c.text('Asset path required', 400);
+
+  const readmeDir = path.dirname(path.resolve(readme.path));
+  const resolvedAsset = path.resolve(readmeDir, relPath);
+  if (resolvedAsset !== readmeDir && !resolvedAsset.startsWith(readmeDir + path.sep)) {
+    return c.text('Forbidden path', 403);
+  }
+
+  const ext = path.extname(resolvedAsset).toLowerCase();
+  const mime = IMAGE_MIME_BY_EXT[ext];
+  if (!mime) return c.text('Unsupported asset type', 415);
+
+  return serveStaticFile(resolvedAsset, mime, 'no-cache');
+});
+
 app.get('/readmes', (c) => {
   const cfg = getConfig();
   const selectedId = c.req.query('id');

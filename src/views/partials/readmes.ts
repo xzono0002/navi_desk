@@ -35,7 +35,10 @@ export function renderReadmesPage(readmes: ReadmeConfig[], selectedId?: string):
       const stat = fs.statSync(resolved);
       const rawMd = fs.readFileSync(resolved, 'utf-8');
       metaHtml = `<span class="mono text-xs muted">${escapeHtml(resolved)} &middot; updated ${escapeHtml(stat.mtime.toISOString().slice(0, 16).replace('T', ' '))}</span>`;
-      bodyHtml = `<article class="prose">${renderMarkdown(rawMd)}</article>`;
+      bodyHtml = `<article class="prose">${renderMarkdown(rawMd, {
+        resolveImageUrl: (src) =>
+          `/api/readmes/${encodeURIComponent(active.id)}/asset?path=${encodeURIComponent(src)}`,
+      })}</article>`;
     } catch (err) {
       bodyHtml = `<div class="alert alert-danger">
         Failed to read file: ${escapeHtml(err instanceof Error ? err.message : String(err))}

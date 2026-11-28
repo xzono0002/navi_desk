@@ -1148,6 +1148,15 @@ code {
   line-height: 1.65;
 }
 
+.prose img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  display: block;
+  margin: 1rem 0;
+}
+
 .prose h1, .prose h2, .prose h3, .prose h4 {
   margin-top: 1.4em;
   margin-bottom: 0.5em;

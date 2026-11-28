@@ -25,7 +25,11 @@ export function safeUrl(url: string | null | undefined): string {
   return '#';
 }
 
-export function renderMarkdown(markdown: string): string {
+export interface RenderMarkdownOptions {
+  resolveImageUrl?: (src: string) => string;
+}
+
+export function renderMarkdown(markdown: string, opts?: RenderMarkdownOptions): string {
   const rawHtml = marked.parse(markdown, { async: false }) as string;
   return sanitizeHtml(rawHtml, {
     allowedTags: sanitizeHtml.defaults.allowedTags.concat([
@@ -65,6 +69,16 @@ export function renderMarkdown(markdown: string): string {
     allowedSchemes: ['http', 'https', 'mailto'],
     transformTags: {
       a: sanitizeHtml.simpleTransform('a', { target: '_blank', rel: 'noopener noreferrer' }),
+      img: (tagName, attribs) => {
+        const nextAttribs = { ...attribs };
+        if (nextAttribs.src && opts?.resolveImageUrl) {
+          const src = nextAttribs.src.trim();
+          if (src && !/^(https?:\/\/|data:|\/\/|\/)/i.test(src)) {
+            nextAttribs.src = opts.resolveImageUrl(src);
+          }
+        }
+        return { tagName, attribs: nextAttribs };
+      },
     },
   });
 }
